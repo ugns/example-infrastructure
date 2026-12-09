@@ -1,0 +1,36 @@
+[Unit]
+Description=Example application (Part 2 baseline)
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Container]
+# example-app v1.0.0 — multi-architecture OCI index
+Image=ghcr.io/ugns/example-app@sha256:73d177696c72b64097456054a801d2f49532202943b19579ea53e073f30d59be
+ContainerName=example-app
+Pull=never
+GlobalArgs=--runtime=runc
+User=10001
+Group=10001
+ReadOnly=true
+ReadOnlyTmpfs=false
+DropCapability=ALL
+NoNewPrivileges=true
+Volume=app-data.volume:/var/lib/example-app:U
+Tmpfs=/run/example-app:rw,nosuid,nodev,noexec,size=1m,mode=0700,U
+PublishPort=127.0.0.1:8080:8080
+HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=8).close()"
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=15s
+HealthOnFailure=kill
+StopTimeout=35
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=120s
+TimeoutStopSec=60s
+
+[Install]
+WantedBy=multi-user.target

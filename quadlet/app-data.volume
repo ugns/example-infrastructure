@@ -1,0 +1,5 @@
+[Unit]
+Description=Persistent example-app SQLite data
+
+[Volume]
+VolumeName=app-data
