@@ -11,7 +11,7 @@ if [[ ! -x "$generator" ]]; then
 fi
 
 work="$(mktemp -d)"
-trap 'rm -rf -- "$work"' EXIT
+trap 'sudo rm -rf -- "$work"' EXIT
 
 # The generator's normal invocation writes services to the first output dir.
 # Running as root selects system (rather than user) Quadlets.
