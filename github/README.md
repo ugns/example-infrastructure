@@ -123,7 +123,7 @@ For the infrastructure repository only, also create the article snapshot ruleset
 
 ```sh
 if [ "$repo" = example-infrastructure ]; then
-  gh api --method POST "repos/ugns/$repo/rulesets" \\
+  gh api --method POST "repos/ugns/$repo/rulesets" \
     --input "github/rulesets/$repo/protect-article-snapshots.json"
 fi
 ```
