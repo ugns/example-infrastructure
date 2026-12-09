@@ -41,6 +41,63 @@ content; Conventional Commits validation remains a separate CI requirement.
 The application repository already uses these settings. Apply the infrastructure
 settings as its initialization step, not as part of this governance PR.
 
+## GitHub Actions security settings
+
+The `actions/<repository>/` definitions configure both repositories with
+read-only default workflow token permissions, no automated PR approvals,
+and full-length commit SHA pinning for actions. Actions remain enabled and
+all actions are allowed, subject to SHA pinning and any stricter organization
+policy. Individual workflows must explicitly request necessary permissions.
+
+Use API version `2026-03-10`: the application SHA-pinning update did not persist
+with the previous default API version, but succeeded using this version.
+Select the target explicitly. From the root of this repository:
+
+```sh
+repo=example-app
+api_version=2026-03-10
+
+gh api -H "X-GitHub-Api-Version: $api_version" \
+  "repos/ugns/$repo/actions/permissions"
+gh api -H "X-GitHub-Api-Version: $api_version" \
+  "repos/ugns/$repo/actions/permissions/workflow"
+
+gh api --method PUT -H "X-GitHub-Api-Version: $api_version" \
+  "repos/ugns/$repo/actions/permissions" \
+  --input "github/actions/$repo/permissions.json"
+gh api --method PUT -H "X-GitHub-Api-Version: $api_version" \
+  "repos/ugns/$repo/actions/permissions/workflow" \
+  --input "github/actions/$repo/workflow-permissions.json"
+```
+
+Repeat the GET commands and compare all configured fields with the definitions.
+A successful PUT alone does not establish that the setting persisted.
+These two settings can be applied while private.
+
+### External fork contributor approval (public only)
+
+After the target repository becomes public, require approval for workflows
+from all external contributors. The endpoint returns HTTP 422 for private
+repositories; do not apply it during private initialization.
+
+```sh
+gh api --method PUT -H "X-GitHub-Api-Version: $api_version" \
+  "repos/ugns/$repo/actions/permissions/fork-pr-contributor-approval" \
+  --input "github/actions/$repo/fork-pr-contributor-approval.json"
+gh api -H "X-GitHub-Api-Version: $api_version" \
+  "repos/ugns/$repo/actions/permissions/fork-pr-contributor-approval"
+```
+
+Confirm the returned approval policy is `all_external_contributors`.
+This is a workflow-run approval policy, not a PR review requirement.
+Do not approve untrusted workflow changes without reviewing their code.
+
+The application private-compatible settings have already been applied and
+verified. Apply the infrastructure settings during its initialization phase.
+No visibility change is included in these definitions.
+
+Reference: https://docs.github.com/en/rest/actions/permissions
+
 ## Apply rulesets after public visibility
 
 Under the organization's current GitHub Free plan, rulesets require public
