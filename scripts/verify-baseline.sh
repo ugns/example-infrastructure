@@ -27,24 +27,27 @@ wait_ready() {
 
 systemctl is-active --quiet "$service"
 wait_ready
-http "$url/" | jq -e '. == {"application":"example-app","version":"v1.0.0"}'
+http "$url/" | jq -e '. == {"application":"example-app","version":"1.0.0"}'
 podman healthcheck run "$container"
 test "$(podman exec "$container" id -u)" = 10001
 test "$(podman exec "$container" id -g)" = 10001
 podman exec "$container" python -c '
+import os
+import stat
 from pathlib import Path
-for name in ("/var/lib/example-app/.baseline-probe", "/run/example-app/.baseline-probe"):
-    p = Path(name)
+status = Path("/proc/1/status").read_text().splitlines()
+assert "NoNewPrivs:\t1" in status
+assert next(s for s in status if s.startswith("CapEff:")).split()[1] == "0000000000000000"
+assert os.statvfs("/").f_flag & os.ST_RDONLY
+assert not os.access("/opt/example-app/app.py", os.W_OK)
+worker_dir = os.stat("/run/example-app")
+assert (worker_dir.st_uid, worker_dir.st_gid) == (10001, 10001)
+assert stat.S_IMODE(worker_dir.st_mode) == 0o700
+for directory in ("/var/lib/example-app", "/run/example-app"):
+    p = Path(directory) / ".baseline-probe"
     with p.open("x") as probe:
         probe.write("ok")
     p.unlink()
-try:
-    Path("/opt/example-app/.baseline-probe").touch(exist_ok=False)
-except OSError as exc:
-    import errno
-    assert exc.errno == errno.EROFS, exc
-else:
-    raise AssertionError("Application root filesystem is writable")
 '
 test "$(podman port "$container" 8080/tcp)" = "127.0.0.1:8080"
 before="$(http "$url/counter" | jq -er '.counter | select(type == "number")')"
