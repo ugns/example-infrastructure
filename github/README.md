@@ -110,7 +110,7 @@ repo=example-app
 gh api "repos/ugns/$repo/rulesets"
 ```
 
-Review existing rulesets before creating the two definitions once:
+Review existing rulesets before creating the baseline definitions once:
 
 ```sh
 gh api --method POST "repos/ugns/$repo/rulesets" \
@@ -118,6 +118,20 @@ gh api --method POST "repos/ugns/$repo/rulesets" \
 gh api --method POST "repos/ugns/$repo/rulesets" \
   --input "github/rulesets/$repo/protect-release-tags.json"
 ```
+
+For the infrastructure repository only, also create the article snapshot ruleset:
+
+```sh
+if [ "$repo" = example-infrastructure ]; then
+  gh api --method POST "repos/ugns/$repo/rulesets" \
+    --input "github/rulesets/$repo/protect-article-snapshots.json"
+fi
+```
+
+The article ruleset protects both final and intermediate checkpoint tags from
+updates and deletion, without restricting creation or granting bypass access.
+See [article snapshot conventions](../articles/README.md). Until the repository
+is public, maintainers must preserve those tags manually.
 
 Alternatively use Settings → Rules → Rulesets → New ruleset → Import a ruleset
 in the target repository. Review the imported rules and enable enforcement.
@@ -131,7 +145,7 @@ gh api "repos/ugns/$repo/rulesets"
 gh api "repos/ugns/$repo/rules/branches/main"
 ```
 
-Inspect both full ruleset definitions using their returned IDs. Confirm active
+Inspect all applicable full ruleset definitions using their returned IDs. Confirm active
 enforcement, targets, conditions, required checks (where configured) and empty
 bypass lists. Confirm check names against actual successful GitHub Actions check
 runs. Repository settings should also enforce squash-only merging and automatic
