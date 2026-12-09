@@ -14,7 +14,34 @@ required status checks until its own workflows exist and have successfully run.
 Add the actual always-running check contexts in a reviewed PR before public
 launch; do not substitute application-specific checks.
 
-## Apply after public visibility
+## Repository settings (private or public)
+
+The `settings/` directory contains the desired repository configuration for
+each target. Both repositories use squash-only merging, PR title and body as
+the default squash commit message, automatic deletion of merged branches,
+enabled Issues, and disabled Wiki and Projects.
+
+Select the target explicitly and review its current settings before applying
+the definition. From the root of this repository:
+
+```sh
+repo=example-app
+gh api "repos/ugns/$repo"
+gh api --method PATCH "repos/ugns/$repo" \
+  --input "github/settings/$repo.json"
+gh api "repos/ugns/$repo" --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title, squash_merge_commit_message, delete_branch_on_merge, has_issues, has_wiki, has_projects}'
+```
+
+Compare the returned fields with the selected definition. These settings can
+be applied while the repositories are private. Visibility is intentionally
+excluded and must be changed separately after the publication audit.
+The commit title/body settings define defaults, not immutable commit-message
+content; Conventional Commits validation remains a separate CI requirement.
+
+The application repository already uses these settings. Apply the infrastructure
+settings as its initialization step, not as part of this governance PR.
+
+## Apply rulesets after public visibility
 
 Under the organization's current GitHub Free plan, rulesets require public
 repositories. Complete the pre-publication audit for each repository before
@@ -53,8 +80,9 @@ bypass lists. Confirm check names against actual successful GitHub Actions check
 runs. Repository settings should also enforce squash-only merging and automatic
 merged-branch deletion.
 
-Both default branch rulesets require pull requests, resolved review conversations,
-linear history, and prohibit force pushes and branch deletion. Zero required
+Both default branch rulesets require pull requests with squash as the only
+allowed merge method, resolved review conversations, linear history, and
+prohibit force pushes and branch deletion. Zero required
 approvals supports a sole maintainer. For configured status checks, strict
 up-to-date checks are disabled to avoid redundant runner use; maintainers must
 review integration risk before merging. The conditional application Release
