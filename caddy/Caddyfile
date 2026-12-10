@@ -1,0 +1,14 @@
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	https_port 8443
+	servers {
+		protocols h1 h2
+	}
+}
+
+example-app.home.arpa {
+	tls internal
+	reverse_proxy example-app:8080
+}

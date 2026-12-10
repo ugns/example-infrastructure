@@ -1,0 +1,5 @@
+[Unit]
+Description=Persistent Caddy data
+
+[Volume]
+VolumeName=caddy-data
