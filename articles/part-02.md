@@ -1,7 +1,42 @@
 # Part 2 — Running Production Containers Without Kubernetes
 
-Companion documentation. The article URL and validated checkpoint references
-will be added before publication. The validated [baseline checkpoint](https://github.com/ugns/example-infrastructure/tree/article/part-02/baseline) is commit `63ed0dca3276f8951826bb056d5942b35b0ad061`. Use a separate checkout at that tag for the baseline instructions below.
+Companion documentation for Part 2 of *Infrastructure as Code Without the
+Overengineering*. The article URL will be recorded after publication.
+The examples use immutable infrastructure snapshots and prebuilt application
+images. All three operational checkpoints were validated on physical ARM64
+hardware.
+
+| Checkpoint | Validated commit |
+| --- | --- |
+| [Baseline](https://github.com/ugns/example-infrastructure/tree/article/part-02/baseline) | `63ed0dca3276f8951826bb056d5942b35b0ad061` |
+| [Reverse proxy](https://github.com/ugns/example-infrastructure/tree/article/part-02/reverse-proxy) | `99be730e2fae27de634c093a00c9397bba84289f` |
+| [Upgrade and rollback](https://github.com/ugns/example-infrastructure/tree/article/part-02/upgrade) | `398d22d5ce3aab9b64e0cd19a14f260288f980c9` |
+
+## Follow along
+
+The public walkthrough requires no GitHub account, PAT, SSH deploy key or
+registry login. Repository and package visibility must both be public;
+the maintainer verifies anonymous access before announcing publication.
+For private deployments only, use authorized registry credentials and
+never commit them. See the [maintainer publication checklist](publication.md).
+
+On a dedicated Linux test host, install Git, Bash, curl, jq, Python 3
+(for the validation script), OpenSSL, Podman and runc. The tested host
+uses Ubuntu 26.04.1 LTS with Chrony installed. Rootful Podman and sudo
+access are required. Check that systemd uses cgroup v2. Clone using HTTPS:
+
+```bash
+git clone https://github.com/ugns/example-infrastructure.git
+cd example-infrastructure
+git switch --detach article/part-02/baseline
+```
+
+Read this companion from the repository's documentation separately while
+switching the working tree between snapshots. The historical documents
+are preserved as originally tested; use the instructions in this guide
+for the complete sequence. Keep the same working directory and all
+named volumes throughout. Do not delete ignored local certificate files.
+Run each stage's commands only after its preceding stage passes.
 
 ## Baseline deployment
 
@@ -27,10 +62,8 @@ From the infrastructure repository root, validate the configuration:
 bash scripts/validate-quadlet.sh
 ```
 
-Explicitly pull the pinned release before starting the service. While the
-package is private, use an authorized rootful Podman registry login (or
-`podman pull --authfile /path/to/authorized-auth.json`). Never commit registry
-credentials. Once public, no registry credentials are needed.
+Explicitly pull the pinned release before starting the service. The public
+GHCR package supports anonymous pulls; no login is necessary.
 
 ```sh
 image="$(sed -n 's/^Image=//p' quadlet/example-app.container)"
@@ -88,15 +121,20 @@ does not establish backup, restore, high availability or public ingress.
 
 ### Validation scope
 
-CI invokes the real Podman Quadlet generator and systemd verifier without
-pulling the private release or installing services. The deployment-host
+At the baseline checkpoint, CI invoked the real Podman Quadlet generator
+and systemd verifier without pulling the application release or installing services. The deployment-host
 verification above is required before tagging the baseline checkpoint.
 Caddy, a dedicated proxy network, upgrade and rollback are described below.
 
 
 ## Reverse proxy checkpoint
 
-Use the [validated reverse-proxy snapshot](https://github.com/ugns/example-infrastructure/tree/article/part-02/reverse-proxy), commit `99be730e2fae27de634c093a00c9397bba84289f`, to reproduce this stage at v1.0.0. The current checkout advances the application to v1.1.0 in the following section.
+After validating the baseline, switch the same checkout to the reverse-proxy
+snapshot. This changes the working tree, not the installed units or data.
+
+```bash
+git switch --detach article/part-02/reverse-proxy
+```
 
 The app remains at v1.0.0 with its existing app-data volume. Caddy v2.11.9-alpine uses
 the Docker Official Image index `docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0`.
@@ -116,15 +154,18 @@ For LAN use, restrict access with your network/firewall policy.
 ### Migrate the baseline on Ubuntu with Chrony
 
 From this checkout, verify port 443 is free and record the existing counter.
-For a fresh install also explicitly pull the pinned app image. Preserve the
-existing app-data volume.
+Install Chrony on Ubuntu if it is not already present. Preserve the existing
+app-data volume. For a fresh installation, pull the application image before
+installing units; stopping the baseline service is only necessary when it exists.
 
 ```bash
 bash scripts/validate-quadlet.sh
 sudo systemctl enable --now chrony-wait.service
 image="$(sed -n 's/^Image=//p' quadlet/caddy.container)"
 sudo podman pull "$image"
-sudo systemctl stop example-app.service
+if systemctl is-active --quiet example-app.service; then
+    sudo systemctl stop example-app.service
+fi
 sudo install -d -m 0755 /etc/containers/systemd /etc/example-infrastructure /etc/systemd/system/caddy.service.d
 sudo install -m 0644 caddy/Caddyfile /etc/example-infrastructure/Caddyfile
 sudo install -m 0644 host/ubuntu/caddy.service.d/10-clock-sync.conf /etc/systemd/system/caddy.service.d/
@@ -140,7 +181,8 @@ Other operating systems need an equivalent clock synchronization gate.
 ### Verify and enable trusted LAN access
 
 Export only the public root certificate, never its private key.
-Keep caddy-data intact across upgrades. Wait for the certificate to exist.
+Keep caddy-data intact across upgrades. Wait for the certificate to exist and the health endpoint to respond. If a
+command fails, inspect the service journal before continuing.
 
 ```bash
 sudo podman exec caddy cat /data/caddy/pki/authorities/local/root.crt > example-app-root.crt
@@ -152,7 +194,8 @@ The verifier increments the counter once and restarts both containers.
 Run only on the dedicated test deployment without concurrent writers.
 For LAN access, on a trusted private network, use a stable host address.
 Replace the example IP with the actual address in a local Quadlet drop-in.
-Add the LAN binding without resetting the loopback binding. Reserve the host address in DHCP or configure a stable address.
+Add the LAN binding without resetting the loopback binding. Reserve the host
+address in DHCP or configure a stable address.
 
 ```bash
 sudo install -d -m 0755 /etc/containers/systemd/caddy.container.d
@@ -165,12 +208,23 @@ sudo podman port caddy
 
 Copy the public root certificate securely to the workstation and use curl
 with --cacert and --resolve using the LAN address. Do not use --insecure
-or install this demonstration CA globally. The loopback binding remains available for host verification. Reboot and verify both units, the counter,
-the original CA certificate and successful clock wait before Caddy startup
-using monotonic journal output.
+or install this demonstration CA globally. The loopback binding remains
+available for host verification. On the workstation, substitute the actual
+LAN address in this command after securely copying the public certificate:
+
+```bash
+for endpoint in / /health /counter; do
+    curl -fsS --noproxy '*' --cacert example-app-root.crt \
+        --resolve example-app.home.arpa:443:192.168.1.50 \
+        "https://example-app.home.arpa${endpoint}" | jq
+done
+```
+
+Reboot and use the passive checks in the final acceptance section below,
+expecting v1.0.0 at this stage. Do not rerun the mutating verifier.
 
 CI exercises real Caddy TLS with a disposable mock upstream; it does not
-pull the private app image. ARM64 acceptance remains a host test.
+pull the application image. Physical ARM64 acceptance passed.
 To roll back, stop both services, remove the installed Caddy Quadlets,
 proxy network definition and Caddy drop-ins, restore the baseline Quadlets
 from the baseline tag, reload systemd and start the application. Retain
@@ -198,6 +252,12 @@ unexpected restarts; original CA, LAN binding and counter survived.
 
 ## Upgrade and rollback checkpoint
 
+With the reverse-proxy deployment still running, switch the working tree:
+
+```bash
+git switch --detach article/part-02/upgrade
+```
+
 The checked-in application Quadlet now pins v1.1.0. Only its image
 reference and version comment change; Caddy, the network, health policy,
 application permissions and all volumes remain unchanged.
@@ -223,12 +283,13 @@ Quadlet until the verification procedure. Keep the original public CA
 certificate exported during reverse-proxy deployment. Stop other counter
 writers, plan downtime and ensure both pinned images are available in
 rootful Podman. Explicitly pull the new digest (and the old digest if
-missing). While private, use the authorized temporary registry auth file
-as documented above and remove it after acquisition.
+missing). No login is needed for the public package. Retain both local
+images; pruning unused images would remove the rollback artifact.
 
 ```bash
 bash scripts/validate-quadlet.sh
-sudo podman pull "ghcr.io/ugns/example-app@sha256:c343ff76c0ef62451648f1895693eadd1ebdefb0545fc205c17c54eda966cfc3"
+image="$(sed -n 's/^Image=//p' quadlet/example-app.container)"
+sudo podman pull "$image"
 sudo podman image exists "ghcr.io/ugns/example-app@sha256:73d177696c72b64097456054a801d2f49532202943b19579ea53e073f30d59be"
 sudo podman image exists "ghcr.io/ugns/example-app@sha256:c343ff76c0ef62451648f1895693eadd1ebdefb0545fc205c17c54eda966cfc3"
 sudo bash scripts/verify-upgrade.sh example-app-root.crt
@@ -245,8 +306,8 @@ on each version (two increments total). It leaves v1.1.0 installed.
 Caddy is never restarted. Expect a brief upstream interruption on each
 application replacement. No registry authentication is required during
 the transitions. CI validates the generated v1.1.0 configuration and Caddy
-runtime using the public mock upstream; the real two-version sequence is
-a deployment-host acceptance test.
+runtime using the public mock upstream; the real two-version sequence
+was separately validated on the physical ARM64 deployment host.
 
 If a verification fails, it stops without deleting data or silently
 rolling back. Inspect the current version, counter and journal before
@@ -255,9 +316,10 @@ For deliberate recovery to the known reverse-proxy version, from the
 repository checkout:
 
 ```bash
-git show 99be730e2fae27de634c093a00c9397bba84289f:quadlet/example-app.container > /tmp/example-app-rollback.container
-sudo install -m 0644 /tmp/example-app-rollback.container /etc/containers/systemd/example-app.container
-rm /tmp/example-app-rollback.container
+rollback="$(mktemp)"
+git show 99be730e2fae27de634c093a00c9397bba84289f:quadlet/example-app.container > "$rollback" &&
+    sudo install -m 0644 "$rollback" /etc/containers/systemd/example-app.container
+rm -f "$rollback"
 sudo systemctl daemon-reload
 sudo systemctl restart example-app.service
 ```
@@ -271,3 +333,80 @@ and run `sudo bash scripts/verify-reverse-proxy.sh 1.1.0`.
 After the upgrade sequence, reboot and confirm automatic startup and
 original CA trust, counter persistence and v1.1.0 without running the
 mutating verifiers again. Tag only after actual acceptance.
+
+
+### Observed upgrade results
+
+On the reference host the counter was 2 before the upgrade. The three
+container replacements and two intentional writes produced:
+
+| Step | Version | Counter |
+| --- | --- | ---: |
+| Starting deployment | 1.0.0 | 2 |
+| Upgrade | 1.1.0 | 2 |
+| Write | 1.1.0 | 3 |
+| Rollback | 1.0.0 | 3 |
+| Write | 1.0.0 | 4 |
+| Restore upgraded release | 1.1.0 | 4 |
+
+The verifier confirmed the actual image and Python runtime at each
+transition, retained the same Caddy container and CA, and passed all
+application/network checks. Both systemd services reported zero unexpected
+restarts. Workstation HTTPS passed after the upgrade sequence. The final
+reboot recovered v1.1.0 with Python 3.15.3, counter 4, both host port
+bindings and the original byte-identical public CA. Loopback HTTPS passed
+after that reboot. Chrony corrected the clock at 23.894158 s, completed
+the synchronization wait at 24.299870 s and Caddy began starting at
+24.320845 s (monotonic seconds since boot).
+
+| Podman measurement | Reverse proxy | After upgrade |
+| --- | ---: | ---: |
+| Application memory | 48.76 MB | 51.29 MB |
+| Caddy memory | 11.68 MB | 65.78 MB |
+| Combined memory | 60.44 MB | 117.07 MB |
+| Local images | 2 | 3 |
+| Image storage | 252 MB | 340.5 MB |
+| Running containers | 2 | 2 |
+| Named volumes | 3 | 3 |
+
+Caddy had been running for about seven hours at the second measurement;
+the application had just been replaced. These are separate point-in-time
+samples, not a controlled comparison, steady-state memory guarantee or
+benchmark. The third image is deliberately retained for rollback.
+
+### Passive reboot acceptance
+
+Before reboot, record the counter and keep the original public root
+certificate exported earlier. Run the following after reboot, without
+manually starting services or incrementing the counter:
+
+```bash
+systemctl is-active chrony-wait.service time-sync.target \
+    app-data-volume.service caddy-data-volume.service caddy-config-volume.service \
+    proxy-network.service example-app.service caddy.service
+systemctl show chrony-wait.service -p Result -p ExecMainStatus
+sudo podman healthcheck run example-app
+sudo podman healthcheck run caddy
+sudo podman port example-app
+sudo podman port caddy
+sudo podman exec example-app python --version
+sudo podman exec caddy cat /data/caddy/pki/authorities/local/root.crt |
+    cmp - example-app-root.crt
+for endpoint in / /health /counter; do
+    curl -fsS --noproxy '*' --cacert example-app-root.crt \
+        --resolve example-app.home.arpa:443:127.0.0.1 \
+        "https://example-app.home.arpa${endpoint}" | jq
+done
+systemctl show example-app.service caddy.service -p Id -p ActiveState -p SubState -p NRestarts
+sudo journalctl -b -u chrony-wait.service -u caddy.service -o short-monotonic --no-pager
+```
+
+Check each command's success. The version and counter should match the
+pre-reboot state, the certificate comparison must succeed, the app must
+have no host port, and Caddy must start after successful clock wait.
+If LAN access is configured, repeat the trusted workstation HTTPS test.
+Do not rerun the upgrade or reverse-proxy verifier for a passive check.
+
+The runtime configuration at the upgrade snapshot is the final deployment
+configuration for Part 2. Subsequent documentation/governance changes do
+not require redeploying the services.

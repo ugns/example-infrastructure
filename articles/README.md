@@ -49,4 +49,6 @@ not application artifacts.
 
 ## Index
 
-- [Part 2 — Running Production Containers Without Kubernetes](part-02.md) (implementation in progress).
+- [Part 2 — Running Production Containers Without Kubernetes](part-02.md) (operational checkpoints validated; publication pending).
+
+Maintainers: see the [publication checklist](publication.md).
