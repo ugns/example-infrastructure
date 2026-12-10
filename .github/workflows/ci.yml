@@ -27,6 +27,7 @@ jobs:
           bash -n scripts/verify-baseline.sh
           bash -n scripts/verify-reverse-proxy.sh
           bash -n scripts/test-caddy.sh
+          bash -n scripts/verify-upgrade.sh
       - name: Validate generated systemd units
         run: |
           sudo podman version
