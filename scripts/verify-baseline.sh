@@ -25,8 +25,18 @@ wait_ready() {
     return 1
 }
 
+verify_health_command() {
+    podman inspect "$container" | jq -e '
+        .[0].Config.Healthcheck.Test == [
+            "CMD", "python", "-c",
+            "import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=8).close()",
+            "http://127.0.0.1:8080/health"
+        ]' >/dev/null
+}
+
 systemctl is-active --quiet "$service"
 wait_ready
+verify_health_command
 http "$url/" | jq -e '. == {"application":"example-app","version":"1.0.0"}'
 podman healthcheck run "$container"
 test "$(podman exec "$container" id -u)" = 10001
@@ -59,6 +69,7 @@ systemctl restart "$service"
 wait_ready
 new_id="$(podman inspect --format '{{.Id}}' "$container")"
 test "$old_id" != "$new_id"
+verify_health_command
 test "$(http "$url/counter" | jq -er '.counter')" = "$after"
 podman healthcheck run "$container"
 systemctl is-active --quiet "$service"
