@@ -36,7 +36,8 @@ switching the working tree between snapshots. The historical documents
 are preserved as originally tested; use the instructions in this guide
 for the complete sequence. Keep the same working directory and all
 named volumes throughout. Do not delete ignored local certificate files.
-Run each stage's commands only after its preceding stage passes.
+Run each stage's commands only after its preceding stage passes. Stop on
+any unexpected command failure; do not continue a partially applied deployment.
 
 ## Baseline deployment
 
@@ -122,8 +123,9 @@ does not establish backup, restore, high availability or public ingress.
 ### Validation scope
 
 At the baseline checkpoint, CI invoked the real Podman Quadlet generator
-and systemd verifier without pulling the application release or installing services. The deployment-host
-verification above is required before tagging the baseline checkpoint.
+and systemd verifier without pulling the application release or installing
+services. The deployment-host verification above was performed before tagging
+the baseline checkpoint.
 Caddy, a dedicated proxy network, upgrade and rollback are described below.
 
 
@@ -181,8 +183,9 @@ Other operating systems need an equivalent clock synchronization gate.
 ### Verify and enable trusted LAN access
 
 Export only the public root certificate, never its private key.
-Keep caddy-data intact across upgrades. Wait for the certificate to exist and the health endpoint to respond. If a
-command fails, inspect the service journal before continuing.
+Keep caddy-data intact across upgrades. Wait for Caddy to issue its certificate
+before exporting the public root. Confirm the health endpoint is ready before
+running the verifier. If a command fails, inspect the service journal.
 
 ```bash
 sudo podman exec caddy cat /data/caddy/pki/authorities/local/root.crt > example-app-root.crt
@@ -316,20 +319,24 @@ For deliberate recovery to the known reverse-proxy version, from the
 repository checkout:
 
 ```bash
-rollback="$(mktemp)"
-git show 99be730e2fae27de634c093a00c9397bba84289f:quadlet/example-app.container > "$rollback" &&
+(
+    set -euo pipefail
+    rollback="$(mktemp)"
+    trap 'rm -f "$rollback"' EXIT
+    git show 99be730e2fae27de634c093a00c9397bba84289f:quadlet/example-app.container > "$rollback"
     sudo install -m 0644 "$rollback" /etc/containers/systemd/example-app.container
-rm -f "$rollback"
-sudo systemctl daemon-reload
-sudo systemctl restart example-app.service
+    sudo systemctl daemon-reload
+    sudo systemctl restart example-app.service
+)
 ```
 
 This leaves the latest counter intact; do not reset it to the original
 value. To return to v1.1.0, install the current checked-in Quadlet and
 reload/restart only example-app. Verify the version, counter, health
-and original CA through HTTPS. For a fresh final deployment, use the
-reverse-proxy installation procedure with the current v1.1.0 image
-and run `sudo bash scripts/verify-reverse-proxy.sh 1.1.0`.
+and original CA through HTTPS. For a fresh final deployment rather than the staged demonstration, stay
+at the upgrade snapshot, pull its application image, follow the reverse-proxy
+installation procedure without switching tags or stopping a nonexistent
+baseline service, and run `sudo bash scripts/verify-reverse-proxy.sh 1.1.0`.
 After the upgrade sequence, reboot and confirm automatic startup and
 original CA trust, counter persistence and v1.1.0 without running the
 mutating verifiers again. Tag only after actual acceptance.
