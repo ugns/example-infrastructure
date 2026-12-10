@@ -6,13 +6,12 @@ configuration for both repositories in the example.
 | Directory | Target repository | Required checks |
 | --- | --- | --- |
 | `rulesets/example-app/` | `ugns/example-app` | Python validation, Podman runtime validation, Conventional Commits validation |
-| `rulesets/example-infrastructure/` | `ugns/example-infrastructure` | Pending infrastructure CI implementation |
+| `rulesets/example-infrastructure/` | `ugns/example-infrastructure` | Quadlet validation, Conventional Commits validation |
 
 Both repositories use the same baseline default branch and version tag
-protections. The infrastructure default branch definition deliberately omits
-required status checks until its own workflows exist and have successfully run.
-Add the actual always-running check contexts in a reviewed PR before public
-launch; do not substitute application-specific checks.
+protections. The required status check contexts are repository-specific and
+were verified against successful GitHub Actions check runs. Infrastructure
+checks are required on every PR; application release-only jobs are not.
 
 ## Repository settings (private or public)
 
@@ -38,8 +37,8 @@ excluded and must be changed separately after the publication audit.
 The commit title/body settings define defaults, not immutable commit-message
 content; Conventional Commits validation remains a separate CI requirement.
 
-The application repository already uses these settings. Apply the infrastructure
-settings as its initialization step, not as part of this governance PR.
+Both repositories' settings have been applied during private initialization.
+Recheck them before publication.
 
 ## GitHub Actions security settings
 
@@ -92,8 +91,7 @@ Confirm the returned approval policy is `all_external_contributors`.
 This is a workflow-run approval policy, not a PR review requirement.
 Do not approve untrusted workflow changes without reviewing their code.
 
-The application private-compatible settings have already been applied and
-verified. Apply the infrastructure settings during its initialization phase.
+The private-compatible settings have been applied to both repositories.
 No visibility change is included in these definitions.
 
 Reference: https://docs.github.com/en/rest/actions/permissions
