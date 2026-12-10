@@ -18,7 +18,8 @@ NoNewPrivileges=true
 Volume=app-data.volume:/var/lib/example-app:U
 Tmpfs=/run/example-app:rw,nosuid,nodev,noexec,size=1m,mode=0700,U
 PublishPort=127.0.0.1:8080:8080
-HealthCmd=python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=8).close()"
+# Use exec-form JSON; avoid shell quoting through Quadlet and systemd.
+HealthCmd=["python","-c","import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=8).close()","http://127.0.0.1:8080/health"]
 HealthInterval=30s
 HealthTimeout=10s
 HealthRetries=3

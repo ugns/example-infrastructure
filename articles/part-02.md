@@ -62,7 +62,9 @@ sudo journalctl -u example-app.service -n 50 --no-pager
 The verification script increments the counter once and restarts the service
 to demonstrate persistence across container replacement. Run it only on the
 dedicated test deployment, with no concurrent writers. The normal health
-probe exercises a database journal write and rolls it back.
+probe exercises a database journal write and rolls it back. Its Quadlet health
+command uses an exec-form JSON array rather than a shell command, avoiding
+quote loss during configuration parsing.
 
 The volume is dedicated to this application: `:U` adjusts its ownership
 recursively to the container UID/GID 10001. Do not reuse a shared or unrelated
