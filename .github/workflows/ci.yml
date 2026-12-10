@@ -16,7 +16,7 @@ jobs:
   quadlet:
     name: Quadlet validation
     runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,8 +25,13 @@ jobs:
         run: |
           bash -n scripts/validate-quadlet.sh
           bash -n scripts/verify-baseline.sh
+          bash -n scripts/verify-reverse-proxy.sh
+          bash -n scripts/test-caddy.sh
       - name: Validate generated systemd units
         run: |
           sudo podman version
           sudo runc --version
           bash scripts/validate-quadlet.sh
+
+      - name: Exercise Caddy TLS and reverse proxy
+        run: bash scripts/test-caddy.sh

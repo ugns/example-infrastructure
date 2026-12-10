@@ -1,7 +1,7 @@
 # Part 2 — Running Production Containers Without Kubernetes
 
 Companion documentation. The article URL and validated checkpoint references
-will be added before publication. No checkpoint tag has been created yet.
+will be added before publication. The validated [baseline checkpoint](https://github.com/ugns/example-infrastructure/tree/article/part-02/baseline) is commit `63ed0dca3276f8951826bb056d5942b35b0ad061`. Use a separate checkout at that tag for the baseline instructions below.
 
 ## Baseline deployment
 
@@ -93,3 +93,86 @@ pulling the private release or installing services. The deployment-host
 verification above is required before tagging the baseline checkpoint.
 Caddy, a dedicated proxy network, upgrade and rollback procedures follow
 in later checkpoints.
+
+
+## Reverse proxy checkpoint
+
+The app remains at v1.0.0 with its existing app-data volume. Caddy uses
+the Docker Official Image index `docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0`.
+Caddy runs as UID/GID 10002 with a read-only root, dropped capabilities,
+and persistent data/config volumes. It terminates internal-CA HTTPS at
+example-app.home.arpa and proxies through the dedicated example-proxy
+network. The application no longer publishes a host port. Caddy uses
+unprivileged container port 8443 mapped to host port 443. HTTP redirects,
+HTTP/3 and the admin API are disabled. Restart Caddy to apply configuration.
+Its HTTPS health check includes upstream health but does not kill Caddy
+on upstream failure.
+
+The default binding is loopback only. This unauthenticated sample must
+never be exposed to unrestricted public traffic. TLS is not authorization.
+For LAN use, restrict access with your network/firewall policy.
+
+### Migrate the baseline on Ubuntu with Chrony
+
+From this checkout, verify port 443 is free and record the existing counter.
+For a fresh install also explicitly pull the pinned app image. Preserve the
+existing app-data volume.
+
+```bash
+bash scripts/validate-quadlet.sh
+sudo systemctl enable --now chrony-wait.service
+image="$(sed -n 's/^Image=//p' quadlet/caddy.container)"
+sudo podman pull "$image"
+sudo systemctl stop example-app.service
+sudo install -d -m 0755 /etc/containers/systemd /etc/example-infrastructure /etc/systemd/system/caddy.service.d
+sudo install -m 0644 caddy/Caddyfile /etc/example-infrastructure/Caddyfile
+sudo install -m 0644 host/ubuntu/caddy.service.d/10-clock-sync.conf /etc/systemd/system/caddy.service.d/
+sudo install -m 0644 quadlet/{app-data.volume,example-app.container,proxy.network,caddy.container,caddy-data.volume,caddy-config.volume} /etc/containers/systemd/
+sudo systemctl daemon-reload
+sudo systemctl start example-app.service caddy.service
+```
+
+The portable Quadlet orders after time-sync.target. The Ubuntu-specific
+drop-in also requires successful chrony-wait.service completion.
+Other operating systems need an equivalent clock synchronization gate.
+
+### Verify and enable trusted LAN access
+
+Export only the public root certificate, never its private key.
+Keep caddy-data intact across upgrades. Wait for the certificate to exist.
+
+```bash
+sudo podman exec caddy cat /data/caddy/pki/authorities/local/root.crt > example-app-root.crt
+curl --noproxy '*' --cacert example-app-root.crt --resolve example-app.home.arpa:443:127.0.0.1 https://example-app.home.arpa/
+sudo bash scripts/verify-reverse-proxy.sh
+```
+
+The verifier increments the counter once and restarts both containers.
+Run only on the dedicated test deployment without concurrent writers.
+For LAN access, on a trusted private network, use a stable host address.
+Replace the example IP with the actual address in a local Quadlet drop-in.
+The empty PublishPort resets the inherited list.
+
+```bash
+sudo install -d -m 0755 /etc/containers/systemd/caddy.container.d
+printf '[Container]\nPublishPort=\nPublishPort=192.168.1.50:443:8443\n' |
+    sudo tee /etc/containers/systemd/caddy.container.d/20-lan.conf >/dev/null
+sudo systemctl daemon-reload
+sudo systemctl restart caddy.service
+sudo podman port caddy
+```
+
+Copy the public root certificate securely to the workstation and use curl
+with --cacert and --resolve using the LAN address. Do not use --insecure
+or install this demonstration CA globally. For repeat verification on the
+host with LAN-only binding, use sudo PROXY_IP=192.168.1.50 bash
+scripts/verify-reverse-proxy.sh. Reboot and verify both units, the counter,
+the original CA certificate and successful clock wait before Caddy startup
+using monotonic journal output.
+
+CI exercises real Caddy TLS with a disposable mock upstream; it does not
+pull the private app image. ARM64 acceptance remains a host test.
+To roll back, stop both services, remove the installed Caddy Quadlets,
+proxy network definition and Caddy drop-ins, restore the baseline Quadlets
+from the baseline tag, reload systemd and start the application. Retain
+all named volumes. A service rollback is not a data backup.

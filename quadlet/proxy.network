@@ -1,0 +1,6 @@
+[Unit]
+Description=Dedicated application proxy network
+
+[Network]
+NetworkName=example-proxy
+Driver=bridge
