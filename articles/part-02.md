@@ -97,8 +97,8 @@ in later checkpoints.
 
 ## Reverse proxy checkpoint
 
-The app remains at v1.0.0 with its existing app-data volume. Caddy uses
-the Docker Official Image index `docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0`.
+The app remains at v1.0.0 with its existing app-data volume. Caddy v2.11.9-alpine uses
+the Docker Official Image index `docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0`.
 Caddy runs as UID/GID 10002 with a read-only root, dropped capabilities,
 and persistent data/config volumes. It terminates internal-CA HTTPS at
 example-app.home.arpa and proxies through the dedicated example-proxy
