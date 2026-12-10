@@ -4,8 +4,8 @@ StartLimitIntervalSec=300
 StartLimitBurst=5
 
 [Container]
-# example-app v1.0.0 — multi-architecture OCI index
-Image=ghcr.io/ugns/example-app@sha256:73d177696c72b64097456054a801d2f49532202943b19579ea53e073f30d59be
+# example-app v1.1.0 — multi-architecture OCI index
+Image=ghcr.io/ugns/example-app@sha256:c343ff76c0ef62451648f1895693eadd1ebdefb0545fc205c17c54eda966cfc3
 ContainerName=example-app
 Pull=never
 GlobalArgs=--runtime=runc

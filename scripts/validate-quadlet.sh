@@ -61,6 +61,10 @@ expected = ["python","-c","import sys, urllib.request; urllib.request.urlopen(sy
 assert json.loads(value) == expected, value
 compile(expected[2], "<health-command>", "exec")
 assert "--publish" not in args
+assert args[-1] == "ghcr.io/ugns/example-app@sha256:c343ff76c0ef62451648f1895693eadd1ebdefb0545fc205c17c54eda966cfc3", args
+assert args[args.index("--pull") + 1] == "never"
+assert "app-data:/var/lib/example-app:U" in args
+assert args[args.index("--network") + 1] == "example-proxy"
 caddy_lines = (Path(sys.argv[1]).parent / "caddy.service").read_text().splitlines()
 caddy = shlex.split(next(line.removeprefix("ExecStart=") for line in caddy_lines if line.startswith("ExecStart=")))
 value = caddy[caddy.index("--health-cmd") + 1]

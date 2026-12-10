@@ -4,9 +4,15 @@
 set -euo pipefail
 
 if [[ "$(id -u)" != 0 ]]; then
-    echo "Run with sudo bash scripts/verify-baseline.sh" >&2
+    echo "Run with sudo bash scripts/verify-reverse-proxy.sh [1.0.0|1.1.0]" >&2
     exit 1
 fi
+
+version="${1:-1.1.0}"
+case "$version" in
+    1.0.0|1.1.0) ;;
+    *) echo "Expected version 1.0.0 or 1.1.0" >&2; exit 2 ;;
+esac
 
 url=https://example-app.home.arpa
 service=example-app.service
@@ -42,7 +48,7 @@ verify_health_command() {
 systemctl is-active --quiet "$service"
 wait_ready
 verify_health_command
-http "$url/" | jq -e '. == {"application":"example-app","version":"1.0.0"}'
+http "$url/" | jq -e --arg version "$version" '. == {"application":"example-app","version":$version}'
 podman healthcheck run "$container"
 test "$(podman exec "$container" id -u)" = 10001
 test "$(podman exec "$container" id -g)" = 10001
@@ -79,6 +85,7 @@ old_id="$(podman inspect --format '{{.Id}}' "$container")"
 
 systemctl restart "$service"
 wait_ready
+http "$url/" | jq -e --arg version "$version" '. == {"application":"example-app","version":$version}' >/dev/null
 new_id="$(podman inspect --format '{{.Id}}' "$container")"
 test "$old_id" != "$new_id"
 verify_health_command
